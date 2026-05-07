@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Car Soccer Game</title>
+<style>
+  body { margin:0; background:#050914; overflow:hidden; }
+  canvas { display:block; margin:auto; background:radial-gradient(#14213d,#0b0f1a); }
+</style>
+</head>
+<body>
+
+<canvas id="game" width="1000" height="600"></canvas>
+
+<script>
+const c = document.getElementById("game");
+const ctx = c.getContext("2d");
+
+const keys = {};
+document.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+// difficulty
+let difficulty = "medium";
+
+document.addEventListener("keydown", e => {
+  if(e.key === "1") difficulty = "easy";
+  if(e.key === "2") difficulty = "medium";
+  if(e.key === "3") difficulty = "hard";
+});
+
+// player
+const player = {
+  x: 200, y: 300,
+  vx: 0, vy: 0,
+  angle: 0,
+  boost: 100,
+  vyJump: 0,
+  onGround: true
+};
+
+// AI
+const ai = {
+  x: 800, y: 300,
+  vx: 0, vy: 0
+};
+
+// ball
+const ball = {
+  x: 500, y: 300,
+  vx: 0, vy: 0
+};
+
+let score = {p:0,a:0};
+
+function resetBall(){
+  ball.x = 500;
+  ball.y = 300;
+  ball.vx = (Math.random()-0.5)*3;
+  ball.vy = (Math.random()-0.5)*3;
+}
+
+// difficulty settings
+function getDiff(){
+  if(difficulty === "easy") return {speed:0.002, mistake:0.6};
+  if(difficulty === "medium") return {speed:0.003, mistake:0.3};
+  return {speed:0.005, mistake:0.05};
+}
+
+// player update
+function updatePlayer(){
+  const accel = 0.25;
+  const turn = 0.06;
+  const friction = 0.98;
+
+  if(keys["arrowleft"]) player.angle -= turn;
+  if(keys["arrowright"]) player.angle += turn;
+
+  let fx = Math.cos(player.angle);
+  let fy = Math.sin(player.angle);
+
+  if(keys["arrowup"]){
+    player.vx += fx * accel;
+    player.vy += fy * accel;
+  }
+
+  if(keys[" "] && player.boost > 0){
+    player.vx += fx * 0.5;
+    player.vy += fy * 0.5;
+    player.boost -= 1;
+  } else {
+    player.boost += 0.3;
+  }
+
+  player.boost = Math.max(0, Math.min(100, player.boost));
+
+  if(keys["shift"] && player.onGround){
+    player.vyJump = -6;
+    player.onGround = false;
+  }
+
+  player.vyJump += 0.25;
+
+  player.x += player.vx;
+  player.y += player.vy + player.vyJump;
+
+  player.vx *= friction;
+  player.vy *= friction;
+
+  if(player.y > 550){
+    player.y = 550;
+    player.vyJump = 0;
+    player.onGround = true;
+  }
+
+  player.x = Math.max(20, Math.min(980, player.x));
+}
+
+// AI logic
+function updateAI(){
+  const diff = getDiff();
+
+  let targetX = ball.x + ball.vx * 20;
+  let targetY = ball.y + ball.vy * 20;
+
+  if(Math.random() < diff.mistake){
+    targetX += (Math.random()-0.5)*200;
+    targetY += (Math.random()-0.5)*200;
+  }
+
+  let dx = targetX - ai.x;
+  let dy = targetY - ai.y;
+
+  ai.vx += dx * diff.speed;
+  ai.vy += dy * diff.speed;
+
+  ai.vx *= 0.96;
+  ai.vy *= 0.96;
+
+  ai.x += ai.vx;
+  ai.y += ai.vy;
+
+  ai.x = Math.max(20, Math.min(980, ai.x));
+  ai.y = Math.max(20, Math.min(580, ai.y));
+}
+
+// ball physics
+function updateBall(){
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  ball.vx *= 0.99;
+  ball.vy *= 0.99;
+
+  if(ball.y < 10 || ball.y > 590) ball.vy *= -1;
+
+  if(ball.x < 0){
+    score.a++;
+    resetBall();
+  }
+  if(ball.x > 1000){
+    score.p++;
+    resetBall();
+  }
+}
+
+// collisions
+function hit(car){
+  let dx = ball.x - car.x;
+  let dy = ball.y - car.y;
+  let dist = Math.sqrt(dx*dx + dy*dy);
+
+  if(dist < 25){
+    ball.vx += dx * 0.2;
+    ball.vy += dy * 0.2;
+  }
+}
+
+function aiHit(){
+  let dx = ball.x - ai.x;
+  let dy = ball.y - ai.y;
+  let dist = Math.sqrt(dx*dx + dy*dy);
+
+  if(dist < 30){
+    ball.vx += dx * 0.2;
+    ball.vy += dy * 0.2;
+  }
+}
+
+// draw car
+function drawCar(x,y,color,angle){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(-15,-10,30,20,5);
+  ctx.fill();
+
+  ctx.fillStyle = "white";
+  ctx.fillRect(5,-8,10,4);
+
+  ctx.restore();
+}
+
+// game loop
+function update(){
+  updatePlayer();
+  updateAI();
+  updateBall();
+
+  hit(player);
+  hit(ai);
+  aiHit();
+}
+
+function draw(){
+  ctx.clearRect(0,0,c.width,c.height);
+
+  // field
+  ctx.strokeStyle = "white";
+  ctx.strokeRect(10,10,980,580);
+  ctx.beginPath();
+  ctx.moveTo(500,10);
+  ctx.lineTo(500,590);
+  ctx.stroke();
+
+  // goals
+  ctx.fillStyle = "rgba(255,255,255,0.1)";
+  ctx.fillRect(0,250,10,100);
+  ctx.fillRect(990,250,10,100);
+
+  // ball
+  ctx.fillStyle = "orange";
+  ctx.beginPath();
+  ctx.arc(ball.x,ball.y,10,0,Math.PI*2);
+  ctx.fill();
+
+  // cars
+  drawCar(player.x,player.y,"cyan",player.angle);
+  drawCar(ai.x,ai.y,"red",0);
+
+  // UI
+  ctx.fillStyle = "white";
+  ctx.font = "20px Arial";
+  ctx.fillText(score.p + " - " + score.a, 480, 30);
+
+  ctx.fillText("Difficulty: " + difficulty + " (1/2/3)", 20, 20);
+
+  ctx.fillRect(20,40,player.boost*2,8);
+  ctx.fillText("BOOST", 20, 60);
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
